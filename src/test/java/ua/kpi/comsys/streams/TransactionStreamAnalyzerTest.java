@@ -135,4 +135,98 @@ class TransactionStreamAnalyzerTest {
         assertThrows(IllegalArgumentException.class,
                 () -> analyzer.takeTransactionsUntilBudgetExceeded(Stream.of(tx("a", 1)), null));
     }
+
+
+    @Test
+    @Timeout(2)
+    void batchesFromInfiniteStream() {
+        var result = analyzer.processBatches(counting(), 3, 2);
+        assertEquals(List.of(
+                List.of(tx("t1", 1), tx("t2", 2), tx("t3", 3)),
+                List.of(tx("t4", 4), tx("t5", 5), tx("t6", 6))), result);
+    }
+
+    @Test
+    @Timeout(2)
+    void upstreamIsNotConsumedBeyondLastBatch() {
+        var calls = new AtomicInteger();
+        Stream<Transaction> stream = Stream.generate(() -> tx("t", calls.incrementAndGet()));
+        analyzer.processBatches(stream, 3, 2);
+        assertEquals(6, calls.get());
+    }
+
+    @Test
+    void lastIncompleteBatchOfFiniteStreamIsKept() {
+        var result = analyzer.processBatches(
+                Stream.of(tx("a", 1), tx("b", 2), tx("c", 3), tx("d", 4), tx("e", 5)), 2, 10);
+        assertEquals(List.of(
+                List.of(tx("a", 1), tx("b", 2)),
+                List.of(tx("c", 3), tx("d", 4)),
+                List.of(tx("e", 5))), result);
+    }
+
+    @Test
+    void noEmptyBatchWhenStreamEndsOnBoundary() {
+        var result = analyzer.processBatches(
+                Stream.of(tx("a", 1), tx("b", 2), tx("c", 3), tx("d", 4)), 2, 10);
+        assertEquals(2, result.size());
+    }
+
+    @Test
+    void maxBatchesLimitsFiniteStream() {
+        var result = analyzer.processBatches(counting().limit(10), 2, 2);
+        assertEquals(2, result.size());
+    }
+
+    @Test
+    @Timeout(2)
+    void batchSizeOne() {
+        var result = analyzer.processBatches(counting(), 1, 3);
+        assertEquals(List.of(
+                List.of(tx("t1", 1)), List.of(tx("t2", 2)), List.of(tx("t3", 3))), result);
+    }
+
+    @Test
+    void batchesOfEmptyStream() {
+        assertTrue(analyzer.processBatches(Stream.empty(), 2, 2).isEmpty());
+    }
+
+    @Test
+    @Timeout(2)
+    void gathererStopsWhenDownstreamStops() {
+        var calls = new AtomicInteger();
+        Stream<Transaction> stream = Stream.generate(() -> tx("t", calls.incrementAndGet()));
+        var result = stream.gather(TransactionStreamAnalyzer.batches(2, 100)).limit(1).toList();
+        assertEquals(1, result.size());
+        assertEquals(2, calls.get());
+    }
+
+    @Test
+    void batchesRejectNullStream() {
+        assertThrows(IllegalArgumentException.class, () -> analyzer.processBatches(null, 2, 2));
+    }
+
+    @Test
+    void batchesRejectZeroBatchSize() {
+        assertThrows(IllegalArgumentException.class,
+                () -> analyzer.processBatches(Stream.empty(), 0, 2));
+    }
+
+    @Test
+    void batchesRejectNegativeBatchSize() {
+        assertThrows(IllegalArgumentException.class,
+                () -> analyzer.processBatches(Stream.empty(), -1, 2));
+    }
+
+    @Test
+    void batchesRejectZeroMaxBatches() {
+        assertThrows(IllegalArgumentException.class,
+                () -> analyzer.processBatches(Stream.empty(), 2, 0));
+    }
+
+    @Test
+    void batchesRejectNegativeMaxBatches() {
+        assertThrows(IllegalArgumentException.class,
+                () -> analyzer.processBatches(Stream.empty(), 2, -1));
+    }
 }
