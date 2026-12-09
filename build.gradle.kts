@@ -1,5 +1,6 @@
 plugins {
     java
+    application
 }
 
 repositories {
@@ -20,4 +21,8 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+application {
+    mainClass = "ua.kpi.comsys.vthreads.PerformanceBenchmarkMain"
 }
