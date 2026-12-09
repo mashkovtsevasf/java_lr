@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -228,5 +229,55 @@ class TransactionStreamAnalyzerTest {
     void batchesRejectNegativeMaxBatches() {
         assertThrows(IllegalArgumentException.class,
                 () -> analyzer.processBatches(Stream.empty(), 2, -1));
+    }
+
+    @Test
+    @Timeout(2)
+    void foundTransactionCanBeMapped() {
+        var id = analyzer.findFirstHighValueTransaction(counting(), BigDecimal.valueOf(100))
+                .map(Transaction::transactionId)
+                .orElse("none");
+        assertEquals("t101", id);
+    }
+
+    @Test
+    void emptyResultFallsBackToDefault() {
+        var id = analyzer.findFirstHighValueTransaction(Stream.empty(), BigDecimal.ONE)
+                .map(Transaction::transactionId)
+                .orElse("none");
+        assertEquals("none", id);
+    }
+
+    @Test
+    @Timeout(2)
+    void ifPresentOrElseGetsFoundTransaction() {
+        var seen = new ArrayList<String>();
+        analyzer.findFirstHighValueTransaction(counting(), BigDecimal.valueOf(3))
+                .ifPresentOrElse(t -> seen.add(t.transactionId()), () -> seen.add("missing"));
+        assertEquals(List.of("t4"), seen);
+    }
+
+    @Test
+    void ifPresentOrElseRunsFallbackForEmptyResult() {
+        var seen = new ArrayList<String>();
+        analyzer.findFirstHighValueTransaction(Stream.of(tx("a", 1)), BigDecimal.TEN)
+                .ifPresentOrElse(t -> seen.add(t.transactionId()), () -> seen.add("missing"));
+        assertEquals(List.of("missing"), seen);
+    }
+
+    @Test
+    @Timeout(2)
+    void orElseThrowReturnsFoundTransaction() {
+        var found = analyzer.findFirstHighValueTransaction(counting(), BigDecimal.valueOf(9))
+                .orElseThrow();
+        assertEquals(tx("t10", 10), found);
+    }
+
+    @Test
+    void filterOnOptionalKeepsOnlyLargeValues() {
+        var result = analyzer.findFirstHighValueTransaction(
+                        Stream.of(tx("a", 50)), BigDecimal.ONE)
+                .filter(t -> t.amount().compareTo(BigDecimal.valueOf(100)) > 0);
+        assertTrue(result.isEmpty());
     }
 }
