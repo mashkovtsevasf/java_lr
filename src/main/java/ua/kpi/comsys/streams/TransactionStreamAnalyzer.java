@@ -14,9 +14,10 @@ public class TransactionStreamAnalyzer {
             Stream<Transaction> stream, BigDecimal threshold) {
         require(stream, "stream");
         require(threshold, "threshold");
+        // skip everything up to the first transaction above the threshold
         return stream
                 .filter(TransactionStreamAnalyzer::hasAmount)
-                .filter(t -> t.amount().compareTo(threshold) > 0)
+                .dropWhile(t -> t.amount().compareTo(threshold) <= 0)
                 .findFirst();
     }
 
