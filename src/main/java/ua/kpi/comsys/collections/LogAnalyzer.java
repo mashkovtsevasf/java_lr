@@ -1,10 +1,14 @@
 package ua.kpi.comsys.collections;
 
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 public class LogAnalyzer {
 
@@ -27,6 +31,27 @@ public class LogAnalyzer {
             }
         }
         return ips;
+    }
+
+    public List<String> getTopIps(List<String> logLines, int topN) {
+        requireLines(logLines);
+        if (topN <= 0) {
+            throw new IllegalArgumentException("topN must be greater than 0");
+        }
+        Map<String, Integer> counts = new HashMap<>();
+        for (String line : logLines) {
+            String ip = extractIp(line);
+            if (ip != null) {
+                counts.merge(ip, 1, Integer::sum);
+            }
+        }
+        // frequency descending, ties broken alphabetically
+        return counts.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder())
+                        .thenComparing(Map.Entry.comparingByKey()))
+                .limit(topN)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toList());
     }
 
     private static void requireLines(List<String> logLines) {
