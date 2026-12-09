@@ -61,4 +61,68 @@ class LogAnalyzerTest {
         var ex = assertThrows(IllegalArgumentException.class, () -> analyzer.getUniqueIps(null));
         assertEquals("logLines cannot be null", ex.getMessage());
     }
+
+    @Test
+    void topIpsSortedByFrequencyDescending() {
+        var lines = List.of(
+                line("10.0.0.1"),
+                line("10.0.0.2"), line("10.0.0.2"), line("10.0.0.2"),
+                line("10.0.0.3"), line("10.0.0.3"));
+        assertEquals(List.of("10.0.0.2", "10.0.0.3", "10.0.0.1"), analyzer.getTopIps(lines, 3));
+    }
+
+    @Test
+    void topIpsBreaksTiesAlphabetically() {
+        var lines = List.of(line("10.0.0.2"), line("10.0.0.10"), line("10.0.0.1"));
+        assertEquals(List.of("10.0.0.1", "10.0.0.10", "10.0.0.2"), analyzer.getTopIps(lines, 3));
+    }
+
+    @Test
+    void topIpsLimitsResultToTopN() {
+        var lines = List.of(line("10.0.0.1"), line("10.0.0.1"), line("10.0.0.2"), line("10.0.0.3"));
+        assertEquals(List.of("10.0.0.1", "10.0.0.2"), analyzer.getTopIps(lines, 2));
+    }
+
+    @Test
+    void topIpsReturnsAllWhenFewerThanTopN() {
+        var lines = List.of(line("10.0.0.2"), line("10.0.0.1"), line("10.0.0.1"));
+        assertEquals(List.of("10.0.0.1", "10.0.0.2"), analyzer.getTopIps(lines, 10));
+    }
+
+    @Test
+    void topIpsIgnoresInvalidLines() {
+        var lines = Arrays.asList("garbage", null, line("10.0.0.1"), "300.0.0.1 - - bad");
+        assertEquals(List.of("10.0.0.1"), analyzer.getTopIps(lines, 5));
+    }
+
+    @Test
+    void topIpsOfEmptyList() {
+        assertTrue(analyzer.getTopIps(List.of(), 3).isEmpty());
+    }
+
+    @Test
+    void topIpsNullThrows() {
+        var ex = assertThrows(IllegalArgumentException.class, () -> analyzer.getTopIps(null, 3));
+        assertEquals("logLines cannot be null", ex.getMessage());
+    }
+
+    @Test
+    void topIpsRejectsZeroTopN() {
+        var ex = assertThrows(IllegalArgumentException.class,
+                () -> analyzer.getTopIps(List.of(), 0));
+        assertEquals("topN must be greater than 0", ex.getMessage());
+    }
+
+    @Test
+    void topIpsRejectsNegativeTopN() {
+        var ex = assertThrows(IllegalArgumentException.class,
+                () -> analyzer.getTopIps(List.of(), -1));
+        assertEquals("topN must be greater than 0", ex.getMessage());
+    }
+
+    @Test
+    void topIpsChecksLogLinesBeforeTopN() {
+        var ex = assertThrows(IllegalArgumentException.class, () -> analyzer.getTopIps(null, 0));
+        assertEquals("logLines cannot be null", ex.getMessage());
+    }
 }
