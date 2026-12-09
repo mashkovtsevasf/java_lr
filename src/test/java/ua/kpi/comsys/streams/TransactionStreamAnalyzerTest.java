@@ -78,4 +78,61 @@ class TransactionStreamAnalyzerTest {
         assertThrows(IllegalArgumentException.class,
                 () -> analyzer.findFirstHighValueTransaction(Stream.of(tx("a", 1)), null));
     }
+
+
+    @Test
+    @Timeout(2)
+    void budgetStopsInfiniteStream() {
+        var result = analyzer.takeTransactionsUntilBudgetExceeded(
+                Stream.generate(() -> tx("t", 10)), BigDecimal.valueOf(55));
+        assertEquals(5, result.size());
+    }
+
+    @Test
+    @Timeout(2)
+    void budgetEqualToTotalIsNotExceeded() {
+        var result = analyzer.takeTransactionsUntilBudgetExceeded(
+                Stream.generate(() -> tx("t", 10)), BigDecimal.valueOf(50));
+        assertEquals(5, result.size());
+    }
+
+    @Test
+    void budgetExceededByFirstTransactionGivesEmptyList() {
+        var result = analyzer.takeTransactionsUntilBudgetExceeded(
+                Stream.of(tx("a", 100)), BigDecimal.valueOf(5));
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void finiteStreamUnderBudgetIsTakenWhole() {
+        var result = analyzer.takeTransactionsUntilBudgetExceeded(
+                Stream.of(tx("a", 1), tx("b", 2), tx("c", 3)), BigDecimal.valueOf(100));
+        assertEquals(List.of(tx("a", 1), tx("b", 2), tx("c", 3)), result);
+    }
+
+    @Test
+    void budgetOfEmptyStream() {
+        assertTrue(analyzer.takeTransactionsUntilBudgetExceeded(
+                Stream.empty(), BigDecimal.TEN).isEmpty());
+    }
+
+    @Test
+    void budgetSkipsNullsAndMissingAmounts() {
+        var broken = new Transaction("x", "books", null, TIME);
+        var stream = Arrays.asList(tx("a", 10), null, broken, tx("b", 20)).stream();
+        var result = analyzer.takeTransactionsUntilBudgetExceeded(stream, BigDecimal.valueOf(100));
+        assertEquals(List.of(tx("a", 10), tx("b", 20)), result);
+    }
+
+    @Test
+    void budgetRejectsNullStream() {
+        assertThrows(IllegalArgumentException.class,
+                () -> analyzer.takeTransactionsUntilBudgetExceeded(null, BigDecimal.ONE));
+    }
+
+    @Test
+    void budgetRejectsNullBudget() {
+        assertThrows(IllegalArgumentException.class,
+                () -> analyzer.takeTransactionsUntilBudgetExceeded(Stream.of(tx("a", 1)), null));
+    }
 }
