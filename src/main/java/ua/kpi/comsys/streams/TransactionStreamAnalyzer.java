@@ -1,8 +1,10 @@
 package ua.kpi.comsys.streams;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Gatherer;
 import java.util.stream.Gatherers;
 import java.util.stream.Stream;
 
@@ -31,6 +33,45 @@ public class TransactionStreamAnalyzer {
                 .takeWhile(running -> running.total().compareTo(maxBudget) <= 0)
                 .map(Running::transaction)
                 .toList();
+    }
+
+    public List<List<Transaction>> processBatches(
+            Stream<Transaction> stream, int batchSize, int maxBatches) {
+        require(stream, "stream");
+        if (batchSize <= 0) {
+            throw new IllegalArgumentException("batchSize must be greater than 0");
+        }
+        if (maxBatches <= 0) {
+            throw new IllegalArgumentException("maxBatches must be greater than 0");
+        }
+        return stream.gather(batches(batchSize, maxBatches)).toList();
+    }
+
+    // Groups elements into fixed-size batches and stops the upstream after maxBatches.
+    static Gatherer<Transaction, ?, List<Transaction>> batches(int batchSize, int maxBatches) {
+        return Gatherer.ofSequential(
+                BatchState::new,
+                Gatherer.Integrator.<BatchState, Transaction, List<Transaction>>of(
+                        (state, element, downstream) -> {
+                            state.current.add(element);
+                            if (state.current.size() < batchSize) {
+                                return true;
+                            }
+                            List<Transaction> batch = new ArrayList<>(state.current);
+                            state.current.clear();
+                            state.emitted++;
+                            return downstream.push(batch) && state.emitted < maxBatches;
+                        }),
+                (state, downstream) -> {
+                    if (!state.current.isEmpty()) {
+                        downstream.push(new ArrayList<>(state.current));
+                    }
+                });
+    }
+
+    private static final class BatchState {
+        private final List<Transaction> current = new ArrayList<>();
+        private int emitted;
     }
 
     private static void require(Object value, String name) {
